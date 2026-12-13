@@ -286,6 +286,17 @@ static void build_sysinfo_page(gui_config_t *cfg) {
 	const char *build = sysinfo_build_version();
 	lv_label_set_text(build_value, build[0] ? build : "\xE2\x80\x94");
 
+	// A modified build says so (the GPL asks for as much), and says what it is
+	// built on.
+	lv_obj_t *note = lv_label_create(container);
+	lv_label_set_text(note, tr("SonixOS, modified with an iOS-style skin."));
+	lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
+	lv_obj_set_width(note, lv_pct(100));
+	lv_obj_add_style(note, &theme_style_text_dim, 0);
+	lv_obj_set_style_text_font(note, &font_ui_20, 0);
+	lv_obj_set_style_text_align(note, LV_TEXT_ALIGN_CENTER, 0);
+	lv_obj_set_style_pad_top(note, 20, 0);
+
 	lv_obj_add_event_cb(sysinfo_screen, sysinfo_loaded_cb, LV_EVENT_SCREEN_LOADED, NULL);
 	switcher_attach_back_gesture(sysinfo_screen);
 	theme_register_refresh(refresh_theme);

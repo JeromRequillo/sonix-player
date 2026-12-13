@@ -41,7 +41,7 @@
 // notches read as a dotted line, not a scale. Finer sliders (Soundfield width,
 // 0.00 to 2.00 in steps of 0.05) go without.
 #define SLIDER_TICK_MAX_STEPS 16
-#define ROW_RADIUS 12 // Adwaita boxed-list corner radius
+#define ROW_RADIUS 10 // iOS inset-grouped corner radius
 #define ROW_GAP 8
 
 // Every page heading, row name and card name goes through this file, so the
@@ -72,23 +72,26 @@ static void refit_titles(void) {
 	}
 }
 
+// The page's heading, set large under the header row, as on a phone: the back
+// arrow (and any corner buttons) sit on the row above, and the name of the page
+// reads big and bold beneath them.
+#define LARGE_TITLE_H 56
+
 lv_obj_t *settingsrow_title(lv_obj_t *screen, gui_config_t *cfg, const char *text) {
 	lv_obj_t *label = lv_label_create(screen);
 	lv_label_set_text(label, tr(text));
 	lv_obj_add_style(label, &theme_style_text, 0);
-	lv_obj_set_style_text_font(label, &font_ui_32, 0);
+	lv_obj_set_style_text_font(label, &font_ui_36_bold, 0);
 	lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
 
-	// Beside the back button, not above it: the two read as one header row.
-	int left = cfg->padding + CORNER_BTN_SIZE + 14;
-	lv_obj_set_width(label, cfg->screen_width - left - cfg->padding - CORNER_BTN_SIZE - 14);
-	// Always one line. LV_LABEL_LONG_DOT wraps first and puts the ellipsis at
-	// the end of the last line that fits, so a long album name would grow the
-	// header to two lines; pinning the height to one line makes it truncate
-	// instead.
-	lv_obj_set_height(label, lv_font_get_line_height(&font_ui_32));
-	fit_title(label, cfg->screen_width - left - cfg->padding - CORNER_BTN_SIZE - 14);
-	lv_obj_align(label, LV_ALIGN_TOP_LEFT, left, cfg->top_bar_height + cfg->padding + 10);
+	int left = cfg->padding + 6;
+	int width = cfg->screen_width - left - cfg->padding;
+	lv_obj_set_width(label, width);
+	// Always one line, so a long album name is cut short instead of growing the
+	// header; fit_title() steps the size down first.
+	lv_obj_set_height(label, lv_font_get_line_height(&font_ui_36_bold));
+	fit_title(label, width);
+	lv_obj_align(label, LV_ALIGN_TOP_LEFT, left, cfg->top_bar_height + cfg->padding + CORNER_BTN_SIZE - 4);
 
 	if (title_count == 0) {
 		fonts_register_change(refit_titles);
@@ -102,7 +105,7 @@ lv_obj_t *settingsrow_title(lv_obj_t *screen, gui_config_t *cfg, const char *tex
 }
 
 int settingsrow_content_top(gui_config_t *cfg) {
-	return cfg->top_bar_height + cfg->padding + CORNER_BTN_SIZE + cfg->padding;
+	return cfg->top_bar_height + cfg->padding + CORNER_BTN_SIZE + LARGE_TITLE_H + cfg->padding / 2;
 }
 
 // Every page built by settingsrow_page() reopens scrolled to the top; a long
@@ -120,6 +123,102 @@ static void page_scroll_top_cb(lv_event_t *e) {
 	lv_obj_t *container = (lv_obj_t *)lv_event_get_user_data(e);
 	if (container) {
 		lv_obj_scroll_to_y(container, 0, LV_ANIM_OFF);
+	}
+}
+
+// ---- Rows drawn as inset lists, as on a phone ----
+
+// Consecutive rows of a page become one rounded group: the rows lose their own
+// cards and gaps, and a hairline runs under each but the last. Done once, the
+// first time the page comes up, when every row has been added to it. A heading
+// (anything that is not a row) ends a group, as does the end of the page.
+#define GROUPED_FLAG LV_OBJ_FLAG_USER_4
+
+// A row is anything drawn as a card: the card colour, fully opaque.
+#define GROUP_FLAG LV_OBJ_FLAG_USER_3
+
+static bool is_row(lv_obj_t *child) {
+	if (lv_obj_has_flag(child, GROUP_FLAG)) {
+		return false; // a group made on an earlier visit is not a row to group again
+	}
+	return lv_obj_get_style_bg_opa(child, LV_PART_MAIN) == LV_OPA_COVER &&
+		   lv_color_eq(lv_obj_get_style_bg_color(child, LV_PART_MAIN), theme()->surface);
+}
+
+static void make_group(lv_obj_t *container, int first, int count) {
+	if (count < 1) {
+		return;
+	}
+	lv_obj_t *group = lv_obj_create(container);
+	lv_obj_remove_style_all(group);
+	lv_obj_set_width(group, lv_pct(100));
+	lv_obj_set_height(group, LV_SIZE_CONTENT);
+	lv_obj_add_style(group, &theme_style_card, 0);
+	lv_obj_set_style_radius(group, 16, 0);
+	lv_obj_set_style_shadow_width(group, 0, 0);
+	lv_obj_set_style_border_width(group, 0, 0);
+	lv_obj_add_flag(group, GROUP_FLAG);
+	lv_obj_set_style_clip_corner(group, true, 0);
+	lv_obj_set_flex_flow(group, LV_FLEX_FLOW_COLUMN);
+	lv_obj_set_scrollable(group, false);
+	lv_obj_set_event_bubble(group, true);
+	lv_obj_move_to_index(group, first);
+
+	// The group is now at `first`; its rows follow it one after another.
+	for (int i = 0; i < count; i++) {
+		lv_obj_t *row = lv_obj_get_child(container, first + 1);
+		lv_obj_set_parent(row, group);
+		lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+		lv_obj_set_style_radius(row, 0, 0);
+		lv_obj_set_style_border_width(row, 0, 0);
+		lv_obj_set_style_shadow_width(row, 0, 0);
+		if (i < count - 1) {
+			lv_obj_t *line = lv_obj_create(row);
+			lv_obj_remove_style_all(line);
+			lv_obj_add_flag(line, LV_OBJ_FLAG_FLOATING);
+			lv_obj_remove_flag(line, LV_OBJ_FLAG_CLICKABLE);
+			lv_obj_set_size(line, lv_pct(100), 1);
+			lv_obj_add_style(line, &theme_style_hairline, 0);
+			lv_obj_align(line, LV_ALIGN_BOTTOM_LEFT, 20, 0);
+		}
+	}
+}
+
+static void group_rows_cb(lv_event_t *e) {
+	lv_obj_t *container = lv_event_get_user_data(e);
+	if (lv_obj_has_flag(container, GROUPED_FLAG)) {
+		return; // a page that builds its own groups (Notes)
+	}
+	// Run on every visit, not only the first: rows a page adds later (devices
+	// found, networks seen) are grouped too. Rows already in a group are no longer
+	// direct children, so nothing is grouped twice.
+
+	// Collect the runs first: grouping moves children around.
+	int run_start = -1;
+	int run_len = 0;
+	int starts[64];
+	int lengths[64];
+	int runs = 0;
+	int n = (int)lv_obj_get_child_count(container);
+	for (int i = 0; i <= n; i++) {
+		bool row = i < n && is_row(lv_obj_get_child(container, i));
+		if (row) {
+			if (run_len == 0) {
+				run_start = i;
+			}
+			run_len++;
+		} else if (run_len > 0) {
+			if (runs < 64) {
+				starts[runs] = run_start;
+				lengths[runs] = run_len;
+				runs++;
+			}
+			run_len = 0;
+		}
+	}
+	// Last run first, so earlier positions stay where they were counted.
+	for (int r = runs - 1; r >= 0; r--) {
+		make_group(container, starts[r], lengths[r]);
 	}
 }
 
@@ -147,6 +246,7 @@ lv_obj_t *settingsrow_page(lv_obj_t *screen, gui_config_t *cfg, const char *titl
 	switcher_attach_back_gesture(container);
 
 	lv_obj_add_event_cb(screen, page_scroll_top_cb, LV_EVENT_SCREEN_UNLOADED, container);
+	lv_obj_add_event_cb(screen, group_rows_cb, LV_EVENT_SCREEN_LOAD_START, container);
 
 	return container;
 }
@@ -161,7 +261,7 @@ static void fit_title(lv_obj_t *label, int width) {
 	// Down to 24, because headings such as "Opzioni di visualizzazione" do not
 	// fit at 26 either, and an ellipsis in a page title tells the reader
 	// nothing.
-	static lv_font_t *const STEPS[] = {&font_ui_32, &font_ui_28, &font_ui_26, &font_ui_24};
+	static lv_font_t *const STEPS[] = {&font_ui_36_bold, &font_ui_32, &font_ui_28, &font_ui_26, &font_ui_24};
 
 	// The text must be sized with the ellipsis out of the way: a
 	// LV_LABEL_LONG_DOT label does not keep the original string, so once LVGL
@@ -261,17 +361,9 @@ static void row_value_resized_cb(lv_event_t *e) { fit_row((lv_obj_t *)lv_event_g
 // for the Music page (four) or for a track list (up to three): a long heading
 // runs straight under the buttons.
 void settingsrow_title_corner_slots(lv_obj_t *title, gui_config_t *cfg, int buttons) {
-	if (!title || buttons < 0) {
-		return;
-	}
-	int left = cfg->padding + CORNER_BTN_SIZE + 14;
-	// Zero is a real answer and not "leave it alone": a page with no corner
-	// buttons gets the whole width, which is the difference between a heading
-	// that reads and one that ends in an ellipsis.
-	int reserved = buttons > 0 ? buttons * CORNER_BTN_SIZE + (buttons - 1) * CORNER_SLOT_GAP : 0;
-	int width = cfg->screen_width - left - cfg->padding - reserved - 14;
-	lv_obj_set_width(title, width);
-	fit_title(title, width);
+	(void)title;
+	(void)cfg;
+	(void)buttons; // the heading is under the buttons now and has the whole width
 }
 
 // Returns the heading settingsrow_page() created, for pages whose title is not
@@ -410,7 +502,6 @@ static void make_ticks(lv_obj_t *parent, lv_obj_t *slider, int steps, int y) {
 lv_obj_t *settingsrow_slider(lv_obj_t *parent, const char *name, int steps, lv_obj_t **value_out,
 							 lv_obj_t **slider_out, lv_event_cb_t cb) {
 	lv_obj_t *card = make_card(parent, name, value_out, 140);
-	lv_obj_set_overflow_visible(card, true);
 
 	lv_obj_t *slider = make_slider(card, steps, cb);
 	lv_obj_align(slider, LV_ALIGN_BOTTOM_MID, 0, -18);
@@ -497,49 +588,41 @@ lv_obj_t *settingsrow_toggle(lv_obj_t *parent, const char *name, lv_obj_t **swit
 	return card;
 }
 
-// The parts of an expandable toggle card, stored on the card itself so
-// expanding and collapsing it is one call. `content` is the single object
-// revealed when open (a slider, a group, etc.).
+// The parts of a toggle+slider card, stored on the card itself so expanding
+// and collapsing it is one call rather than six.
 typedef struct {
 	lv_obj_t *name;
 	lv_obj_t *toggle;
-	lv_obj_t *content;
+	lv_obj_t *value;
+	lv_obj_t *slider;
+	lv_obj_t *ticks; // step marks in one box, so they hide as a group
 	int closed_h;
 	int open_h;
-} toggle_expand_t;
+} toggle_slider_t;
 
-void settingsrow_toggle_expandable(lv_obj_t *card, lv_obj_t *name, lv_obj_t *toggle, lv_obj_t *content) {
-	toggle_expand_t *te = malloc(sizeof(*te));
-	if (!te) {
-		return;
-	}
-	te->name = name;
-	te->toggle = toggle;
-	te->content = content;
-	te->closed_h = ROW_HEIGHT;
-	te->open_h = (int)lv_obj_get_height(card);
-	lv_obj_set_user_data(card, te);
-}
-
-void settingsrow_toggle_expanded(lv_obj_t *card, bool expanded) {
-	toggle_expand_t *te = card ? lv_obj_get_user_data(card) : NULL;
-	if (!te) {
+void settingsrow_toggle_slider_expanded(lv_obj_t *card, bool expanded) {
+	toggle_slider_t *ts = card ? lv_obj_get_user_data(card) : NULL;
+	if (!ts) {
 		return;
 	}
 
 	if (expanded) {
-		lv_obj_set_height(card, te->open_h);
-		lv_obj_set_hidden(te->content, false);
+		lv_obj_set_height(card, ts->open_h);
+		lv_obj_set_hidden(ts->slider, false);
+		lv_obj_set_hidden(ts->ticks, false);
+		lv_obj_set_hidden(ts->value, false);
 		// Name and switch move up to the card's first line to make room for
-		// the content below them.
-		lv_obj_align(te->name, LV_ALIGN_TOP_LEFT, 0, 0);
-		lv_obj_align(te->toggle, LV_ALIGN_TOP_RIGHT, 0, -4);
+		// the slider below them.
+		lv_obj_align(ts->name, LV_ALIGN_TOP_LEFT, 0, 0);
+		lv_obj_align(ts->toggle, LV_ALIGN_TOP_RIGHT, 0, -4);
 	} else {
-		lv_obj_set_height(card, te->closed_h);
-		lv_obj_set_hidden(te->content, true);
+		lv_obj_set_height(card, ts->closed_h);
+		lv_obj_set_hidden(ts->slider, true);
+		lv_obj_set_hidden(ts->ticks, true);
+		lv_obj_set_hidden(ts->value, true);
 		// Back to an ordinary toggle row.
-		lv_obj_align(te->name, LV_ALIGN_LEFT_MID, 0, 0);
-		lv_obj_align(te->toggle, LV_ALIGN_RIGHT_MID, 0, 0);
+		lv_obj_align(ts->name, LV_ALIGN_LEFT_MID, 0, 0);
+		lv_obj_align(ts->toggle, LV_ALIGN_RIGHT_MID, 0, 0);
 	}
 }
 
@@ -551,57 +634,65 @@ lv_obj_t *settingsrow_toggle_slider(lv_obj_t *parent, const char *name, int step
 	// value sits under the name rather than beside it, because the switch
 	// already owns the top right corner.
 	lv_obj_t *card = make_card(parent, name, NULL, TOGGLE_SLIDER_OPEN_H);
-	lv_obj_set_overflow_visible(card, true);
 
 	lv_obj_t *name_label = lv_obj_get_child(card, 0);
 	lv_obj_align(name_label, LV_ALIGN_TOP_LEFT, 0, 0);
-	lv_label_set_long_mode(name_label, LV_LABEL_LONG_WRAP);
-	lv_obj_set_width(name_label, lv_pct(100));
-	lv_obj_set_style_max_width(name_label, lv_pct(100), 0);
-	lv_obj_set_style_pad_right(name_label, TOGGLE_RESERVED, 0);
 
 	lv_obj_t *toggle = settingsrow_switch(card, toggle_cb);
 	lv_obj_align(toggle, LV_ALIGN_TOP_RIGHT, 0, -4);
 
-	// Everything below the name/switch lives in one container so the generic
-	// expand/collapse can show or hide it as a group.
-	//
-	// The group spans the card's full width, side padding included, and takes
-	// that padding back as its own. Its children land exactly where they would
-	// as direct children of the card, but the slider knob -- which reaches past
-	// the ends of the track -- now overhangs into the group's padding instead of
-	// past the group's edge, where it would be clipped.
-	int pad_l = lv_obj_get_style_pad_left(card, LV_PART_MAIN);
-	int pad_r = lv_obj_get_style_pad_right(card, LV_PART_MAIN);
-	lv_obj_update_layout(card);
-	lv_obj_t *content = lv_obj_create(card);
-	lv_obj_set_width(content, lv_obj_get_width(card));
-	lv_obj_set_height(content, TOGGLE_SLIDER_OPEN_H - 28 - 42);
-	lv_obj_align(content, LV_ALIGN_TOP_LEFT, -pad_l, 42);
-	lv_obj_set_style_bg_opa(content, LV_OPA_TRANSP, 0);
-	lv_obj_set_style_border_width(content, 0, 0);
-	lv_obj_set_style_pad_all(content, 0, 0);
-	lv_obj_set_style_pad_left(content, pad_l, 0);
-	lv_obj_set_style_pad_right(content, pad_r, 0);
-	lv_obj_set_scrollable(content, false);
-	lv_obj_set_event_bubble(content, true);
-
-	lv_obj_t *value = lv_label_create(content);
+	lv_obj_t *value = lv_label_create(card);
 	lv_obj_add_style(value, &theme_style_text_dim, 0);
 	lv_obj_set_style_text_font(value, &font_ui_22, 0);
-	lv_obj_align(value, LV_ALIGN_TOP_LEFT, 0, 0);
+	lv_obj_align(value, LV_ALIGN_TOP_LEFT, 0, 42);
 
-	lv_obj_t *slider = make_slider(content, steps, slider_cb);
+	lv_obj_t *slider = make_slider(card, steps, slider_cb);
 	lv_obj_align(slider, LV_ALIGN_BOTTOM_MID, 0, -10);
 	lv_obj_set_ext_click_area(slider, 20);
 
 	// Step marks as on the plain slider card; without them the control stops
-	// reading as a slider with a handful of positions. They live in `content`,
-	// so they hide with the slider when the card collapses.
+	// reading as a slider with a handful of positions. They go in a
+	// transparent box of their own so the card can hide them as a group.
 	lv_obj_update_layout(card);
-	make_ticks(content, slider, steps, lv_obj_get_y(slider) + (SLIDER_TRACK_HEIGHT - SLIDER_TICK_HEIGHT) / 2);
 
-	settingsrow_toggle_expandable(card, name_label, toggle, content);
+	lv_obj_t *ticks = lv_obj_create(card);
+	lv_obj_set_size(ticks, lv_obj_get_width(slider), SLIDER_TICK_HEIGHT);
+	// Centred on the track, like settingsrow_slider: parked below the trough
+	// instead, the marks would be left floating under the slider on a card that
+	// expands and collapses.
+	lv_obj_set_pos(ticks, lv_obj_get_x(slider), lv_obj_get_y(slider) + (SLIDER_TRACK_HEIGHT - SLIDER_TICK_HEIGHT) / 2);
+	lv_obj_set_style_bg_opa(ticks, LV_OPA_TRANSP, 0);
+	lv_obj_set_style_border_width(ticks, 0, 0);
+	lv_obj_set_style_pad_all(ticks, 0, 0);
+	lv_obj_set_scrollable(ticks, false);
+	lv_obj_set_clickable(ticks, false);
+	lv_obj_update_layout(ticks);
+
+	for (int i = 1; i < steps - 1 && steps <= SLIDER_TICK_MAX_STEPS; i++) {
+		lv_obj_t *tick = lv_obj_create(ticks);
+		lv_obj_set_size(tick, SLIDER_TICK_WIDTH, SLIDER_TICK_HEIGHT);
+		lv_obj_set_pos(tick, ((lv_obj_get_width(slider) - SLIDER_TICK_WIDTH) * i) / (steps - 1), 0);
+		lv_obj_set_style_radius(tick, LV_RADIUS_CIRCLE, 0);
+		// Same light mark as the plain slider card: it must show on the accent
+		// fill and on the grey trough alike.
+		lv_obj_set_style_bg_color(tick, lv_color_white(), 0);
+		lv_obj_set_style_bg_opa(tick, LV_OPA_60, 0);
+		lv_obj_set_style_border_width(tick, 0, 0);
+		lv_obj_set_clickable(tick, false);
+		lv_obj_set_scrollable(tick, false);
+	}
+
+	toggle_slider_t *ts = malloc(sizeof(*ts));
+	if (ts) {
+		ts->name = name_label;
+		ts->toggle = toggle;
+		ts->value = value;
+		ts->slider = slider;
+		ts->ticks = ticks;
+		ts->closed_h = ROW_HEIGHT;
+		ts->open_h = TOGGLE_SLIDER_OPEN_H;
+		lv_obj_set_user_data(card, ts);
+	}
 
 	if (switch_out) {
 		*switch_out = toggle;

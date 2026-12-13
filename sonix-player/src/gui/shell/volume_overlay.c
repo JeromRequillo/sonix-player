@@ -55,7 +55,8 @@ static void apply_theme(void) {
 		return;
 	}
 
-	lv_obj_set_style_bg_color(overlay, theme()->panel, 0);
+	// A translucent grey pill, as on a phone, with a white fill to the level.
+	lv_obj_set_style_bg_color(overlay, theme()->dark ? lv_color_make(72, 72, 74) : lv_color_make(235, 235, 240), 0);
 	lv_obj_set_style_bg_opa(overlay, LV_OPA_90, 0);
 
 	lv_obj_set_style_image_recolor(overlay_icon, theme()->text_primary, 0);
@@ -69,7 +70,7 @@ static void apply_theme(void) {
 	lv_obj_set_style_bg_color(overlay_slider, theme()->text_primary, LV_PART_MAIN);
 	lv_obj_set_style_bg_opa(overlay_slider, LV_OPA_20, LV_PART_MAIN);
 
-	lv_obj_set_style_bg_color(overlay_slider, theme()->accent, LV_PART_INDICATOR);
+	lv_obj_set_style_bg_color(overlay_slider, theme()->text_primary, LV_PART_INDICATOR);
 	theme_apply_slider_knob(overlay_slider);
 }
 

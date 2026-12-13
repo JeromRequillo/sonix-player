@@ -38,6 +38,21 @@ void gridpage_set_tile(lv_obj_t *grid, int index, const lv_image_dsc_t *icon, co
 lv_obj_t *gridpage_build(lv_obj_t *screen, gui_config_t *cfg, const grid_entry_t *entries, int count, int columns, int rows,
 					bool clear_corner_buttons);
 
+// Called after the person moves an icon: the app tags now on the dock and on
+// each page, comma separated, ready to be written to the config.
+typedef void (*home_layout_cb_t)(const char *dock, const char *const *pages, int page_count);
+
+// The phone home screen: bare app icons with their names underneath, `columns`
+// to a row over a wallpaper gradient, split over swipeable pages with a dot per
+// page, and a dock of icons along the bottom that stays on every page. A tap
+// opens the app; holding an icon picks it up, and it can be dropped anywhere on
+// any page or on the dock (a full spot swaps places). `on_change` hears of each
+// move. With `now_playing_widget` the first page opens with a Now Playing card two
+// rows tall, and holds two rows fewer icons.
+lv_obj_t *gridpage_build_home(lv_obj_t *screen, gui_config_t *cfg, const grid_entry_t *const *dock, int dock_count,
+							  const grid_entry_t *const *const *pages, const int *page_counts, int page_count, int columns,
+							  home_layout_cb_t on_change, bool now_playing_widget);
+
 // Puts a different set of tiles on a grid gridpage_build() made, with the same
 // arguments as it took: for a page whose tiles the user arranges.
 void gridpage_set_entries(lv_obj_t *grid, gui_config_t *cfg, const grid_entry_t *entries, int count, int columns,

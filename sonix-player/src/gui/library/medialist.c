@@ -17,10 +17,8 @@
 #include "src/gui/shell/icons.h"
 #include "src/gui/settings/musicsettings.h"
 #include "src/gui/nowplaying/player.h"
-#include "src/gui/library/libraryscan.h"
 #include "src/gui/library/playlistpage.h"
 #include "src/gui/shell/popover.h"
-#include "src/gui/shell/pulldown.h"
 #include "src/gui/shell/settingsrow.h"
 #include "src/gui/nowplaying/trackmenu.h"
 #include "src/system/core/config.h"
@@ -40,10 +38,10 @@ lv_obj_t *medialist_tracks_screen;
 lv_obj_t *medialist_albums_screen;
 
 // The exact geometry of the file browser's rows, so the two lists are twins.
-#define ROW_HEIGHT 100
-#define ROW_GAP 8
+#define ROW_HEIGHT 90
+#define ROW_GAP 0
 #define ROW_PITCH (ROW_HEIGHT + ROW_GAP)
-#define ROW_RADIUS 12
+#define ROW_RADIUS 0
 #define ROW_PAD 14
 #define THUMB_SIZE 72
 #define QUALITY_GAP 4 // between a title and the badge under it
@@ -1393,7 +1391,7 @@ static row_t *row_of_button(panel_t *p, lv_obj_t *button) {
 }
 
 static void row_long_pressed_cb(lv_event_t *e) {
-	if (player_sheet_drag_active() || switcher_back_drag_active() || pulldown_active()) {
+	if (player_sheet_drag_active() || switcher_back_drag_active()) {
 		return;
 	}
 	panel_t *p = lv_event_get_user_data(e);
@@ -2591,7 +2589,7 @@ static library_filter_t filter_for(library_list_t kind) {
 }
 
 static void row_clicked_cb(lv_event_t *e) {
-	if (player_sheet_drag_active() || switcher_back_drag_active() || pulldown_active()) {
+	if (player_sheet_drag_active() || switcher_back_drag_active()) {
 		return; // a swipe across the list, not a tap
 	}
 
@@ -3664,14 +3662,6 @@ static void sel_blur_round_cb(lv_event_t *e) {
 	}
 }
 
-// The pull for new music, on a list read from the index while nothing else
-// holds the rows: not in selection mode, not while they are being arranged.
-static bool pull_can_start(void *user, const lv_point_t *at) {
-	(void)at;
-	const panel_t *p = user;
-	return p->ix && !p->from_paths && !p->selecting && !p->reordering && !drag_panel;
-}
-
 static void build_panel(panel_t *p, gui_config_t *cfg, bool is_tracks, int slot_base) {
 	p->cfg = cfg;
 	p->is_tracks = is_tracks;
@@ -3859,6 +3849,17 @@ static void build_panel(panel_t *p, gui_config_t *cfg, bool is_tracks, int slot_
 		lv_obj_add_style(row->button, &theme_style_card, 0);
 		lv_obj_add_style(row->button, &style_row, 0);
 		lv_obj_add_style(row->button, &theme_style_card_pressed, LV_STATE_PRESSED);
+		// A flat list, as on a phone: no card behind a row, only a hairline under
+		// it, and a tint while it is pressed.
+		lv_obj_set_style_bg_opa(row->button, LV_OPA_TRANSP, 0);
+		lv_obj_set_style_bg_opa(row->button, LV_OPA_COVER, LV_STATE_PRESSED);
+		lv_obj_t *hairline = lv_obj_create(row->button);
+		lv_obj_remove_style_all(hairline);
+		lv_obj_add_flag(hairline, LV_OBJ_FLAG_FLOATING);
+		lv_obj_remove_flag(hairline, LV_OBJ_FLAG_CLICKABLE);
+		lv_obj_set_size(hairline, lv_pct(100), 1);
+		lv_obj_add_style(hairline, &theme_style_hairline, 0);
+		lv_obj_align(hairline, LV_ALIGN_BOTTOM_LEFT, ROW_PAD, 0);
 		lv_obj_set_hidden(row->button, true);
 		lv_obj_set_event_bubble(row->button, true); // so the player sheet can be dragged in
 		lv_obj_add_event_cb(row->button, row_clicked_cb, LV_EVENT_CLICKED, p);
@@ -3868,6 +3869,8 @@ static void build_panel(panel_t *p, gui_config_t *cfg, bool is_tracks, int slot_
 		lv_obj_set_flex_align(row->button, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
 		row->icon = lv_image_create(row->button);
+		lv_obj_set_style_radius(row->icon, 10, 0); // rounded thumbnails
+		lv_obj_set_style_clip_corner(row->icon, true, 0);
 		lv_obj_set_size(row->icon, THUMB_SIZE, THUMB_SIZE);
 		lv_image_set_inner_align(row->icon, LV_IMAGE_ALIGN_CENTER);
 
@@ -4028,10 +4031,6 @@ static void build_panel(panel_t *p, gui_config_t *cfg, bool is_tracks, int slot_
 	// and the swipe-back drag can start on it too.
 	player_sheet_attach_drag(p->list, true); // a page surface: swiping left pulls the player in
 	switcher_attach_back_gesture(p->list);
-
-	// The same pull for new music as on the Music page. A check that changes
-	// the library brings the list on screen up to date (medialist_refresh_visible).
-	pulldown_attach(p->list, cfg, "music_pull_to_check", "music_release_to_check", libraryscan_check_now, pull_can_start, p);
 
 	// Last, so both sit above the rows they cover.
 	index_build(p, cfg);

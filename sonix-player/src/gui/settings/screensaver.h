@@ -15,6 +15,9 @@
 
 void screensaver_init(gui_config_t *cfg);
 
+// Repaints the lock screen's background with the wallpaper now chosen.
+void screensaver_apply_wallpaper(void);
+
 // Config-backed on/off ("screen"/"screensaver"), set from Settings > Display.
 // Off is the default.
 void screensaver_set_enabled(bool enabled);

@@ -177,6 +177,7 @@ ICONS = [
     ("bluetooth-connecting.svg", "bluetooth_connecting", 56),
     ("headphones.svg", "headphones_big", 56),
     ("sun.svg", "sun", 30),
+    ("image.svg", "image", 30),
     # Keyboard. Shift and caps lock share one key, so they share a size.
     ("shift.svg", "shift", 30),
     ("caps-lock.svg", "caps_lock", 30),
@@ -428,6 +429,12 @@ COLOR_ICONS = [
     ("sonixlink.png", "menu_sonixlink", SECTION_ICON_SIZE),
     ("dlna.png", "menu_dlna", SECTION_ICON_SIZE),
     # The Streaming section's own grid.
+    ("notes.png", "menu_notes", SECTION_ICON_SIZE),
+    ("photos.png", "menu_photos", SECTION_ICON_SIZE),
+    ("calendar_app.png", "menu_calendar_app", SECTION_ICON_SIZE),
+    ("game2048.png", "menu_game2048", SECTION_ICON_SIZE),
+    ("snake.png", "menu_snake", SECTION_ICON_SIZE),
+    ("calculator.png", "menu_calculator", SECTION_ICON_SIZE),
     ("tidal.png", "menu_tidal", SECTION_ICON_SIZE),
     ("qobuz.png", "menu_qobuz", SECTION_ICON_SIZE),
     ("radio.png", "menu_radio", SECTION_ICON_SIZE),
@@ -455,6 +462,14 @@ COLOR_ICONS = [
     ("tidal-badge.png", "tidal_badge", 52),
     ("podcast-badge.png", "podcast_badge", 52),
 ]
+
+# The home screen draws its icons at 92 px. Scaling a 112/140 px picture on
+# every frame is what makes a page swipe crawl on the player's CPU, so each app
+# icon also gets a copy made at exactly that size (icon_home_*).
+HOME_APPS = {"music", "audiobooks", "radio", "podcast", "tidal", "qobuz", "wifi_settings", "bluetooth", "airplay",
+             "wifi_transfer", "sonixlink", "dlna", "dac", "books", "file_explorer", "metronome", "flappy_bird",
+             "gearboy", "settings", "notes", "photos", "calculator", "calendar_app", "game2048", "snake"}
+COLOR_ICONS += [(f, "home_" + n[5:], 92) for (f, n, _size) in COLOR_ICONS if n.startswith("menu_") and n[5:] in HOME_APPS]
 
 
 def render(svg_path, size):

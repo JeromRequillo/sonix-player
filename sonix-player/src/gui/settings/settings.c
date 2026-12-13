@@ -1,5 +1,9 @@
 #include "settings.h"
 
+#include "src/gui/shell/icons.h"
+#include "src/gui/shell/wallpaper.h"
+#include "src/gui/shell/homewidget.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -536,6 +540,31 @@ static void build_screenshot_card(lv_obj_t *container) {
 	}
 }
 
+// The coloured square in front of a row of the main page, as on a phone: a
+// white glyph on a rounded tile, the name moved over to make room.
+static void settings_badge(lv_obj_t *row, const lv_image_dsc_t *glyph, lv_color_t color) {
+	lv_obj_t *tile = lv_obj_create(row);
+	lv_obj_remove_style_all(tile);
+	lv_obj_set_size(tile, 42, 42);
+	lv_obj_set_style_radius(tile, 11, 0);
+	lv_obj_set_style_bg_color(tile, color, 0);
+	lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, 0);
+	lv_obj_remove_flag(tile, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_remove_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_align(tile, LV_ALIGN_LEFT_MID, 0, 0);
+
+	lv_obj_t *image = lv_image_create(tile);
+	lv_image_set_src(image, glyph);
+	lv_obj_set_style_image_recolor(image, lv_color_white(), 0);
+	lv_obj_set_style_image_recolor_opa(image, LV_OPA_COVER, 0);
+	lv_obj_center(image);
+
+	lv_obj_t *name = settingsrow_name_label(row);
+	if (name) {
+		lv_obj_align(name, LV_ALIGN_LEFT_MID, 58, 0);
+	}
+}
+
 void settings_init(gui_config_t *cfg) {
 	lv_obj_t *container = settingsrow_page(settings_screen, cfg, "settings");
 
@@ -545,22 +574,27 @@ void settings_init(gui_config_t *cfg) {
 
 	// In groups, like Music: how it looks, how it is driven, the device.
 	settingsrow_heading(container, "settings_section_personal");
-	settingsrow_add(container, "appearance", NULL, switch_screen_cb, appearance_screen);
-	settingsrow_add(container, "settings_screen", NULL, switch_screen_cb, screensettings_screen);
-	language_bind_menu_row(settingsrow_add(container, "language", NULL, switch_screen_cb, language_screen));
+	settings_badge(settingsrow_add(container, "appearance", NULL, switch_screen_cb, appearance_screen), &icon_eye, lv_color_make(10, 132, 255));
+	settings_badge(settingsrow_add(container, "Wallpaper", NULL, switch_screen_cb, wallpaper_screen), &icon_image, lv_color_make(255, 55, 95));
+	settings_badge(settingsrow_add(container, "Widget", NULL, switch_screen_cb, widget_screen), &icon_now_playing, lv_color_make(255, 149, 0));
+	settings_badge(settingsrow_add(container, "settings_screen", NULL, switch_screen_cb, screensettings_screen), &icon_sun, lv_color_make(255, 159, 10));
+	lv_obj_t *language_row = settingsrow_add(container, "language", NULL, switch_screen_cb, language_screen);
+	settings_badge(language_row, &icon_ebook_font, lv_color_make(94, 92, 230));
+	language_bind_menu_row(language_row);
 
 	settingsrow_heading(container, "settings_section_controls");
-	settingsrow_add(container, "settings_keys", NULL, switch_screen_cb, othersettings_screen);
-	settingsrow_add(container, "control_centre", NULL, switch_screen_cb, ccsettings_screen);
-	settingsrow_add(container, "settings_keyboard", NULL, switch_screen_cb, keyboard_screen);
+	settings_badge(settingsrow_add(container, "settings_keys", NULL, switch_screen_cb, othersettings_screen), &icon_swap_remap, lv_color_make(142, 142, 147));
+	settings_badge(settingsrow_add(container, "control_centre", NULL, switch_screen_cb, ccsettings_screen), &icon_control_center_line, lv_color_make(99, 99, 102));
+	settings_badge(settingsrow_add(container, "settings_keyboard", NULL, switch_screen_cb, keyboard_screen), &icon_caps_lock, lv_color_make(142, 142, 147));
 
 	settingsrow_heading(container, "settings_section_device");
-	settingsrow_add(container, "date_and_time", NULL, clock_clicked_cb, NULL);
-	settingsrow_add(container, "power", NULL, switch_screen_cb, powersettings_screen);
-	settingsrow_add(container, "system", NULL, switch_screen_cb, systempage_screen);
+	settings_badge(settingsrow_add(container, "date_and_time", NULL, clock_clicked_cb, NULL), &icon_sleep_music_quick, lv_color_make(255, 59, 48));
+	settings_badge(settingsrow_add(container, "power", NULL, switch_screen_cb, powersettings_screen), &icon_zap, lv_color_make(52, 199, 89));
+	settings_badge(settingsrow_add(container, "system", NULL, switch_screen_cb, systempage_screen), &icon_sd_card, lv_color_make(142, 142, 147));
 	// Hidden until the build number in System > Info is tapped five times.
 	// Built regardless, so unlocking is a visibility change rather than a
 	// rebuild of the page.
 	devoptions_row = settingsrow_add(container, "developer_options", NULL, switch_screen_cb, devoptions_screen);
+	settings_badge(devoptions_row, &icon_music_settings, lv_color_make(99, 99, 102));
 	settings_refresh_devoptions();
 }

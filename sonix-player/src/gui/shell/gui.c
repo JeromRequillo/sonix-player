@@ -16,6 +16,15 @@
 #include "src/gui/wireless/airplay.h"
 #include "src/gui/bluetooth/airpodspage.h"
 #include "src/gui/settings/appearance.h"
+#include "src/gui/shell/wallpaper.h"
+#include "src/gui/shell/homesearch.h"
+#include "src/gui/shell/homewidget.h"
+#include "src/gui/apps/calculator.h"
+#include "src/gui/apps/calendar.h"
+#include "src/gui/apps/gallery.h"
+#include "src/gui/apps/game2048.h"
+#include "src/gui/apps/snake.h"
+#include "src/gui/apps/notes.h"
 #include "src/gui/bluetooth/btaudio.h"
 #include "src/gui/bluetooth/btsettings.h"
 #include "src/gui/shell/confirm.h"
@@ -601,6 +610,20 @@ void gui_init(gui_config_t *cfg) {
 	musicsettings_screen = lv_obj_create(NULL);
 	powersettings_screen = lv_obj_create(NULL);
 	appearance_screen = lv_obj_create(NULL);
+	wallpaper_screen = lv_obj_create(NULL);
+	homesearch_screen = lv_obj_create(NULL);
+	widget_screen = lv_obj_create(NULL);
+	notes_screen = lv_obj_create(NULL);
+	note_edit_screen = lv_obj_create(NULL);
+	notes_search_screen = lv_obj_create(NULL);
+	calculator_screen = lv_obj_create(NULL);
+	calendar_screen = lv_obj_create(NULL);
+	calendar_add_screen = lv_obj_create(NULL);
+	gallery_screen = lv_obj_create(NULL);
+	gallery_view_screen = lv_obj_create(NULL);
+	gallery_albums_screen = lv_obj_create(NULL);
+	game2048_screen = lv_obj_create(NULL);
+	snake_screen = lv_obj_create(NULL);
 	language_screen = lv_obj_create(NULL);
 	medialist_screen = lv_obj_create(NULL);
 	medialist_tracks_screen = lv_obj_create(NULL);
@@ -713,6 +736,15 @@ void gui_init(gui_config_t *cfg) {
 	systempage_init(cfg);
 	bootlogopage_init(cfg); // before appearance: its row carries the screen
 	appearance_init(cfg);
+	wallpaper_init(cfg);
+	homesearch_init(cfg);
+	homewidget_init(cfg);
+	notes_init(cfg);
+	calculator_init(cfg);
+	calendar_init(cfg);
+	gallery_init(cfg);
+	game2048_init(cfg);
+	snake_init(cfg);
 	language_init(cfg);
 	libraryscan_init(cfg);
 	msebsettings_init(cfg); // before musicsettings: the MSEB page hangs its gear off it
@@ -753,7 +785,7 @@ void gui_init(gui_config_t *cfg) {
 	// menu.
 	lv_obj_t *const back_swipe_screens[] = {
 		main_menu_screen, music_screen,			browser_screen,	  settings_screen,
-		devoptions_screen, processespage_screen, musicsettings_screen, powersettings_screen, appearance_screen,
+		devoptions_screen, processespage_screen, musicsettings_screen, powersettings_screen, appearance_screen, wallpaper_screen, homesearch_screen, widget_screen, notes_screen, note_edit_screen, notes_search_screen, calculator_screen, calendar_screen, calendar_add_screen, gallery_screen, gallery_albums_screen,
 		language_screen,
 		medialist_screen,  medialist_tracks_screen, medialist_albums_screen, audiobooks_screen, audiobooksettings_screen,
 		queue_screen,	  chapters_screen,		 details_screen,   audiobookcontrols_screen,
@@ -866,6 +898,8 @@ void gui_init(gui_config_t *cfg) {
 		welcome_show_first_boot();
 	} else if (timeset_needed()) {
 		timeset_show();
+	} else {
+		screensaver_show(); // booted: the lock screen first, as on a phone
 	}
 
 	switch_screen(main_menu_screen);

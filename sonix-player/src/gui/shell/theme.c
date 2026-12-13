@@ -12,41 +12,38 @@ lv_style_t theme_style_card;
 lv_style_t theme_style_card_pressed;
 lv_style_t theme_style_text;
 lv_style_t theme_style_text_dim;
+lv_style_t theme_style_hairline;
 lv_style_t theme_style_icon;
 lv_style_t theme_style_switch;		   // switch track, off state
 lv_style_t theme_style_switch_checked; // switch indicator, on state
 lv_style_t theme_style_accent_bg;	   // anything that must follow the accent
 lv_style_t theme_style_slider_track;   // a slider's unfilled part
 
-// GNOME Adwaita (libadwaita) colours, dark variant: window #242424, cards
-// #303030 (white at 8%% over the window), accent blue #3584e4. Secondary text
-// is white at 55%%, flattened against the card colour.
+// iOS system colours, dark variant: pure black grouped background, rows
+// #1c1c1e, pressed #2c2c2e, secondary label #98989f, accent systemBlue #0a84ff.
 static theme_palette_t palette_dark = {
-	.screen_bg = LV_COLOR_MAKE(36, 36, 36),
-	.surface = LV_COLOR_MAKE(48, 48, 48),
-	.surface_pressed = LV_COLOR_MAKE(64, 64, 64),
-	.panel = LV_COLOR_MAKE(30, 30, 30),
-	.cover_bg = LV_COLOR_MAKE(30, 30, 30),
+	.screen_bg = LV_COLOR_MAKE(0, 0, 0),
+	.surface = LV_COLOR_MAKE(28, 28, 30),
+	.surface_pressed = LV_COLOR_MAKE(58, 58, 60),
+	.panel = LV_COLOR_MAKE(18, 18, 20),
+	.cover_bg = LV_COLOR_MAKE(28, 28, 30),
 	.text_primary = LV_COLOR_MAKE(255, 255, 255),
-	.text_secondary = LV_COLOR_MAKE(160, 160, 160),
-	.accent = LV_COLOR_MAKE(53, 132, 228),
+	.text_secondary = LV_COLOR_MAKE(152, 152, 159),
+	.accent = LV_COLOR_MAKE(10, 132, 255),
 	.dark = true,
 };
 
-// Adwaita light: window #fafafa, cards white, pressed = black at 8%%, text
-// black at 80%%. The accent is the same #3584e4 in both variants.
+// iOS light: grouped background #f2f2f7, white rows, pressed #e5e5ea,
+// label black, secondary label #8e8e93, accent systemBlue #007aff.
 static theme_palette_t palette_light = {
-	// The window is pushed further from white than stock Adwaita's #fafafa:
-	// on this panel white cards on a #fafafa window are indistinguishable, so
-	// the window is a light grey and the pressed state a step deeper.
-	.screen_bg = LV_COLOR_MAKE(236, 237, 240),
+	.screen_bg = LV_COLOR_MAKE(242, 242, 247),
 	.surface = LV_COLOR_MAKE(255, 255, 255),
-	.surface_pressed = LV_COLOR_MAKE(221, 223, 228),
-	.panel = LV_COLOR_MAKE(255, 255, 255),
-	.cover_bg = LV_COLOR_MAKE(224, 226, 230),
-	.text_primary = LV_COLOR_MAKE(50, 50, 50),
-	.text_secondary = LV_COLOR_MAKE(115, 115, 115),
-	.accent = LV_COLOR_MAKE(53, 132, 228),
+	.surface_pressed = LV_COLOR_MAKE(209, 209, 214),
+	.panel = LV_COLOR_MAKE(249, 249, 249),
+	.cover_bg = LV_COLOR_MAKE(229, 229, 234),
+	.text_primary = LV_COLOR_MAKE(0, 0, 0),
+	.text_secondary = LV_COLOR_MAKE(142, 142, 147),
+	.accent = LV_COLOR_MAKE(0, 122, 255),
 	.dark = false,
 };
 
@@ -66,15 +63,15 @@ static theme_palette_t tinted;
 
 static theme_palette_t *active = &palette_dark;
 
-// The accent presets, Adwaita's named accents, ordered as requested: blue
-// (the default), then warm to cool -- orange, yellow, green, purple, pink.
+// The accent presets, iOS system colours: blue (the default), then warm to
+// cool -- orange, yellow, green, purple, pink.
 static const lv_color_t ACCENT_COLORS[THEME_ACCENT_COUNT] = {
-	LV_COLOR_MAKE(53, 132, 228), // blue (#3584e4, the default)
-	LV_COLOR_MAKE(255, 120, 0),  // orange (#ff7800)
-	LV_COLOR_MAKE(229, 165, 10), // yellow (#e5a50a)
-	LV_COLOR_MAKE(46, 194, 126), // green (#2ec27e)
-	LV_COLOR_MAKE(145, 65, 172), // purple (#9141ac)
-	LV_COLOR_MAKE(213, 97, 153), // pink (#d56199)
+	LV_COLOR_MAKE(10, 132, 255), // systemBlue (#0a84ff, the default)
+	LV_COLOR_MAKE(255, 159, 10), // systemOrange (#ff9f0a)
+	LV_COLOR_MAKE(255, 214, 10), // systemYellow (#ffd60a)
+	LV_COLOR_MAKE(48, 209, 88),  // systemGreen (#30d158)
+	LV_COLOR_MAKE(191, 90, 242), // systemPurple (#bf5af2)
+	LV_COLOR_MAKE(255, 55, 95),  // systemPink (#ff375f)
 };
 static int accent_index;
 
@@ -178,11 +175,13 @@ static void apply_palette(void) {
 
 	lv_style_set_text_color(&theme_style_text, active->text_primary);
 	lv_style_set_text_color(&theme_style_text_dim, active->text_secondary);
+	lv_style_set_bg_color(&theme_style_hairline, active->text_primary);
 
 	lv_style_set_image_recolor(&theme_style_icon, active->text_primary);
 
 	lv_style_set_bg_color(&theme_style_switch, active->surface_pressed);
-	lv_style_set_bg_color(&theme_style_switch_checked, active->accent);
+	// iOS switches are always green when on, whatever the accent is.
+	lv_style_set_bg_color(&theme_style_switch_checked, lv_color_make(52, 199, 89));
 
 	lv_style_set_bg_color(&theme_style_accent_bg, active->accent);
 	lv_style_set_bg_color(&theme_style_slider_track, active->text_secondary);
@@ -207,6 +206,8 @@ void theme_init(void) {
 
 	lv_style_init(&theme_style_text);
 	lv_style_init(&theme_style_text_dim);
+	lv_style_init(&theme_style_hairline);
+	lv_style_set_bg_opa(&theme_style_hairline, LV_OPA_20);
 
 	lv_style_init(&theme_style_icon);
 	lv_style_set_image_recolor_opa(&theme_style_icon, LV_OPA_COVER);

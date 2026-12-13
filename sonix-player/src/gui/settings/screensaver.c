@@ -1,5 +1,7 @@
 #include "screensaver.h"
 
+#include "src/gui/shell/wallpaper.h"
+
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -16,6 +18,7 @@
 #include "src/gui/shell/theme.h"
 #include "src/system/device/clock.h"
 #include "src/system/core/config.h"
+#include "src/system/audio/audio.h"
 #include "src/system/playback/device_state.h"
 #include "src/system/device/power.h"
 #include "src/system/device/screensaverpics.h"
@@ -35,6 +38,19 @@ static lv_obj_t *cover_box;	 // the artwork's frame, everything above the strip
 static lv_obj_t *title_label;
 static lv_obj_t *artist_label;
 static lv_obj_t *clock_label;
+static lv_obj_t *lock_card;	 // what is playing, with its keys, on the lock screen
+static lv_obj_t *lock_thumb_box;
+static lv_obj_t *lock_thumb;
+static lv_obj_t *lock_title;
+static lv_obj_t *lock_artist;
+static lv_obj_t *lock_prev;
+static lv_obj_t *lock_play;
+static lv_obj_t *lock_next;
+static lv_obj_t *lock_play_icon;
+static lv_obj_t *lock_scrim; // darkens the top over artwork, so the time stays readable
+static int lock_shown_playing = -1;
+static lv_obj_t *lock_date; // the phone-style lock screen: date and a big time at the top,
+static lv_obj_t *lock_time; // shown while there is no artwork to look at
 static lv_timer_t *clock_timer;
 
 static bool enabled;
@@ -212,7 +228,85 @@ void screensaver_set_enabled(bool on) {
 // what it shows
 // ---------------------------------------------------------------------------
 
-static void refresh_clock(void) { clocklabel_refresh(clock_label); }
+// With no artwork the saver is a lock screen: the wallpaper, the date and the
+// time large at the top. With artwork the cover and the strip at the bottom do
+// that job and these two stay out of the way.
+static void sync_lock_look(void) {
+	if (!lock_date || !lock_time || !cover_placeholder) {
+		return;
+	}
+	bool no_art = !lv_obj_is_hidden(cover_placeholder);
+
+	// The date and the time are always at the top; the strip along the bottom
+	// gives way to the card below.
+	lv_obj_set_hidden(lock_date, false);
+	lv_obj_set_hidden(lock_time, false);
+	lv_obj_set_hidden(clock_label, true);
+	lv_obj_set_hidden(info_strip, true);
+	lv_obj_set_hidden(lock_scrim, true);
+	lv_obj_set_hidden(cover_box, true); // the artwork lives in the card; the wallpaper stays
+	(void)no_art;
+
+	time_t now = time(NULL);
+	struct tm local;
+	char text[48];
+	localtime_r(&now, &local);
+	strftime(text, sizeof(text), "%A, %d %B", &local);
+	lv_label_set_text(lock_date, text);
+	clocklabel_refresh(lock_time);
+
+	// What is playing, and the keys to drive it, so nothing needs unlocking to
+	// pause. Only when there is something loaded.
+	device_state_t state;
+	device_state_get(&state);
+	bool loaded = state.live || state.current_file[0];
+	lv_obj_set_hidden(lock_card, !loaded);
+	if (!loaded) {
+		return;
+	}
+	const char *title = state.metadata.title[0] ? state.metadata.title : "";
+	if (!title[0] && state.current_file[0]) {
+		const char *slash = strrchr(state.current_file, '/');
+		title = slash ? slash + 1 : state.current_file;
+	}
+	lv_label_set_text(lock_title, title);
+	lv_label_set_text(lock_artist, state.metadata.artist);
+	const lv_image_dsc_t *art = player_cover_image();
+	if (art) {
+		int shorter = art->header.w < art->header.h ? art->header.w : art->header.h;
+		lv_image_set_src(lock_thumb, art);
+		lv_image_set_pivot(lock_thumb, art->header.w / 2, art->header.h / 2);
+		lv_image_set_scale(lock_thumb, (88 * 256) / (shorter > 0 ? shorter : 1));
+		lv_obj_center(lock_thumb);
+		lv_obj_set_hidden(lock_thumb, false);
+	} else {
+		lv_image_set_src(lock_thumb, NULL);
+		lv_obj_set_hidden(lock_thumb, true);
+	}
+	int playing = audio_get_status() == AUDIO_STATUS_PLAYING;
+	if (playing != lock_shown_playing) {
+		lock_shown_playing = playing;
+		lv_image_set_src(lock_play_icon, playing ? &icon_pause_large : &icon_play_large);
+	}
+}
+
+static void lock_key_cb(lv_event_t *e) {
+	lv_obj_t *target = lv_event_get_target_obj(e);
+	if (target == lock_play) {
+		player_key_play_pause();
+	} else if (target == lock_prev) {
+		player_screen_prev();
+	} else if (target == lock_next) {
+		player_screen_next();
+	}
+	lock_shown_playing = -1;
+	sync_lock_look();
+}
+
+static void refresh_clock(void) {
+	clocklabel_refresh(clock_label);
+	sync_lock_look();
+}
 
 // What refresh_content() last drew, so the tick below can tell an idle moment
 // from a track that changed while the screensaver was up.
@@ -298,8 +392,7 @@ static void draw_from_folder(void) {
 		lv_obj_set_style_bg_opa(info_strip, LV_OPA_TRANSP, 0);
 	} else {
 		lv_obj_set_style_bg_image_src(info_strip, NULL, 0);
-		lv_obj_set_style_bg_color(info_strip, lv_color_black(), 0);
-		lv_obj_set_style_bg_opa(info_strip, LV_OPA_60, 0);
+		lv_obj_set_style_bg_opa(info_strip, LV_OPA_TRANSP, 0);
 	}
 }
 
@@ -352,7 +445,9 @@ static void refresh_content(void) {
 
 	// The strip first: the artwork below is scaled to whatever is left above
 	// it, so its height has to be settled before that sum is done.
-	const lv_image_dsc_t *backdrop = player_backdrop_image();
+	// No artwork means no blurred copy of it either: the wallpaper runs clean
+	// to the bottom edge, as on a phone's lock screen.
+	const lv_image_dsc_t *backdrop = shown_cover ? player_backdrop_image() : NULL;
 	// The player's blurred copy is as tall as whatever shows it, and one
 	// arrangement shows it behind the whole screen: a strip that tall is the
 	// screen, so that one keeps the default height and takes the top of the
@@ -396,6 +491,12 @@ static void refresh_content(void) {
 // ---------------------------------------------------------------------------
 
 static void anim_y_cb(void *obj, int32_t v);
+
+void screensaver_apply_wallpaper(void) {
+	if (saver) {
+		wallpaper_apply(saver);
+	}
+}
 
 void screensaver_show(void) {
 	if (!saver || !enabled || screensaver_is_visible()) {
@@ -492,6 +593,9 @@ bool screensaver_prepare(void) {
 }
 
 void screensaver_release_artwork(void) {
+	if (lock_thumb) {
+		lv_image_set_src(lock_thumb, NULL); // the card's picture is the player's buffer too
+	}
 	if (!cover_img) {
 		return;
 	}
@@ -582,7 +686,7 @@ void screensaver_init(gui_config_t *cfg) {
 	strip_h = DEFAULT_STRIP_H;
 
 	screensaver_set_card_root(cfg->sd_root_path);
-	enabled = config_get_bool("screen", "screensaver", false);
+	enabled = config_get_bool("screen", "screensaver", true); // the lock screen: on unless switched off
 	source = config_get_int("screen", "screensaver_source", SCREENSAVER_SOURCE_ALBUM) == SCREENSAVER_SOURCE_IMAGES
 				 ? SCREENSAVER_SOURCE_IMAGES
 				 : SCREENSAVER_SOURCE_ALBUM;
@@ -591,8 +695,7 @@ void screensaver_init(gui_config_t *cfg) {
 	saver = lv_obj_create(lv_layer_top());
 	lv_obj_set_size(saver, screen_w, screen_h);
 	lv_obj_set_pos(saver, 0, 0);
-	lv_obj_set_style_bg_color(saver, lv_color_black(), 0);
-	lv_obj_set_style_bg_opa(saver, LV_OPA_COVER, 0);
+	wallpaper_apply(saver);
 	lv_obj_set_style_border_width(saver, 0, 0);
 	lv_obj_set_style_radius(saver, 0, 0);
 	lv_obj_set_style_pad_all(saver, 0, 0);
@@ -608,8 +711,7 @@ void screensaver_init(gui_config_t *cfg) {
 	cover_box = lv_obj_create(saver);
 	lv_obj_set_size(cover_box, screen_w, screen_h - strip_h);
 	lv_obj_set_pos(cover_box, 0, 0);
-	lv_obj_set_style_bg_color(cover_box, lv_color_black(), 0);
-	lv_obj_set_style_bg_opa(cover_box, LV_OPA_COVER, 0);
+	lv_obj_set_style_bg_opa(cover_box, LV_OPA_TRANSP, 0); // the wallpaper on the saver itself shows through
 	lv_obj_set_style_border_width(cover_box, 0, 0);
 	lv_obj_set_style_radius(cover_box, 0, 0);
 	lv_obj_set_style_pad_all(cover_box, 0, 0);
@@ -626,6 +728,7 @@ void screensaver_init(gui_config_t *cfg) {
 	lv_image_set_src(cover_placeholder, &icon_music_note);
 	lv_obj_set_style_image_recolor(cover_placeholder, theme()->text_secondary, 0);
 	lv_obj_set_style_image_recolor_opa(cover_placeholder, LV_OPA_COVER, 0);
+	lv_obj_set_style_opa(cover_placeholder, LV_OPA_TRANSP, 0); // kept for its hidden/shown state; the wallpaper shows instead
 	lv_obj_center(cover_placeholder);
 
 	cover_img = lv_image_create(cover_box);
@@ -668,6 +771,108 @@ void screensaver_init(gui_config_t *cfg) {
 	clock_label = clocklabel_create(info_strip, &font_ui_72, 72, &font_ui_32, 32);
 	lv_obj_set_style_text_color(clock_label, lv_color_white(), 0);
 	lv_obj_set_style_pad_top(clock_label, 6, 0);
+
+	lock_date = lv_label_create(saver);
+	lv_label_set_text(lock_date, "");
+	lv_obj_set_style_text_font(lock_date, &font_ui_32, 0);
+	lv_obj_set_style_text_color(lock_date, lv_color_make(225, 220, 245), 0);
+	lv_obj_align(lock_date, LV_ALIGN_TOP_MID, 0, 120);
+	lv_obj_remove_flag(lock_date, LV_OBJ_FLAG_CLICKABLE);
+
+	lock_scrim = lv_obj_create(saver);
+	lv_obj_remove_style_all(lock_scrim);
+	lv_obj_set_size(lock_scrim, lv_pct(100), 300);
+	lv_obj_align(lock_scrim, LV_ALIGN_TOP_LEFT, 0, 0);
+	lv_obj_set_style_bg_color(lock_scrim, lv_color_black(), 0);
+	lv_obj_set_style_bg_opa(lock_scrim, LV_OPA_30, 0);
+	lv_obj_remove_flag(lock_scrim, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_set_hidden(lock_scrim, true);
+
+	lock_time = clocklabel_create(saver, &font_ui_72, 72, &font_ui_32, 32);
+	lv_obj_set_style_text_color(lock_time, lv_color_white(), 0);
+	lv_obj_align(lock_time, LV_ALIGN_TOP_MID, 0, 160);
+	lv_obj_remove_flag(lock_time, LV_OBJ_FLAG_CLICKABLE);
+
+	// The card with the track and its keys, near the bottom.
+	lock_card = lv_obj_create(saver);
+	lv_obj_remove_style_all(lock_card);
+	lv_obj_set_size(lock_card, screen_w - 48, 236);
+	lv_obj_align(lock_card, LV_ALIGN_BOTTOM_MID, 0, -96);
+	lv_obj_set_style_radius(lock_card, 32, 0);
+	lv_obj_set_style_bg_color(lock_card, lv_color_black(), 0);
+	lv_obj_set_style_bg_opa(lock_card, LV_OPA_50, 0);
+	lv_obj_set_style_pad_all(lock_card, 18, 0);
+	lv_obj_remove_flag(lock_card, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_set_flex_flow(lock_card, LV_FLEX_FLOW_COLUMN);
+	lv_obj_set_flex_align(lock_card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER);
+	lv_obj_set_style_pad_row(lock_card, 4, 0);
+	lv_obj_set_hidden(lock_card, true);
+
+	lv_obj_t *info = lv_obj_create(lock_card);
+	lv_obj_remove_style_all(info);
+	lv_obj_set_size(info, lv_pct(100), 88);
+	lv_obj_remove_flag(info, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_set_flex_flow(info, LV_FLEX_FLOW_ROW);
+	lv_obj_set_flex_align(info, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+	lv_obj_set_style_pad_column(info, 16, 0);
+
+	lock_thumb_box = lv_obj_create(info);
+	lv_obj_remove_style_all(lock_thumb_box);
+	lv_obj_set_size(lock_thumb_box, 88, 88);
+	lv_obj_set_style_radius(lock_thumb_box, 18, 0);
+	lv_obj_set_style_clip_corner(lock_thumb_box, true, 0);
+	lv_obj_set_style_bg_color(lock_thumb_box, lv_color_make(255, 90, 100), 0);
+	lv_obj_set_style_bg_opa(lock_thumb_box, LV_OPA_COVER, 0);
+	lv_obj_remove_flag(lock_thumb_box, LV_OBJ_FLAG_SCROLLABLE);
+	lock_thumb = lv_image_create(lock_thumb_box);
+	lv_obj_set_hidden(lock_thumb, true);
+
+	lv_obj_t *text = lv_obj_create(info);
+	lv_obj_remove_style_all(text);
+	lv_obj_set_height(text, LV_SIZE_CONTENT);
+	lv_obj_set_flex_grow(text, 1);
+	lv_obj_remove_flag(text, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_set_flex_flow(text, LV_FLEX_FLOW_COLUMN);
+	lv_obj_set_style_pad_row(text, 2, 0);
+
+	lock_title = lv_label_create(text);
+	lv_label_set_long_mode(lock_title, LV_LABEL_LONG_DOT);
+	lv_obj_set_width(lock_title, lv_pct(100));
+	lv_obj_set_style_text_font(lock_title, &font_ui_24_bold, 0);
+	lv_obj_set_style_text_color(lock_title, lv_color_white(), 0);
+
+	lock_artist = lv_label_create(text);
+	lv_label_set_long_mode(lock_artist, LV_LABEL_LONG_DOT);
+	lv_obj_set_width(lock_artist, lv_pct(100));
+	lv_obj_set_style_text_font(lock_artist, &font_ui_20, 0);
+	lv_obj_set_style_text_color(lock_artist, lv_color_make(225, 225, 235), 0);
+
+	lv_obj_t *keys = lv_obj_create(lock_card);
+	lv_obj_remove_style_all(keys);
+	lv_obj_set_width(keys, lv_pct(100));
+	lv_obj_set_flex_grow(keys, 1);
+	lv_obj_remove_flag(keys, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_set_flex_flow(keys, LV_FLEX_FLOW_ROW);
+	lv_obj_set_flex_align(keys, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+	const lv_image_dsc_t *icons[3] = {&icon_skip_back, &icon_play_large, &icon_skip_forward};
+	lv_obj_t **buttons[3] = {&lock_prev, &lock_play, &lock_next};
+	for (int i = 0; i < 3; i++) {
+		lv_obj_t *button = lv_obj_create(keys);
+		lv_obj_remove_style_all(button);
+		lv_obj_set_size(button, i == 1 ? 72 : 60, i == 1 ? 72 : 60);
+		lv_obj_set_style_opa(button, LV_OPA_60, LV_STATE_PRESSED);
+		lv_obj_remove_flag(button, LV_OBJ_FLAG_SCROLLABLE);
+		lv_obj_t *image = lv_image_create(button);
+		lv_image_set_src(image, icons[i]);
+		lv_obj_set_style_image_recolor(image, lv_color_white(), 0);
+		lv_obj_set_style_image_recolor_opa(image, LV_OPA_COVER, 0);
+		lv_obj_center(image);
+		lv_obj_add_event_cb(button, lock_key_cb, LV_EVENT_CLICKED, NULL);
+		*buttons[i] = button;
+		if (i == 1) {
+			lock_play_icon = image;
+		}
+	}
 
 	// The way out, spelled out: swipe up. A sign, not a button -- tapping it
 	// does nothing, since the screensaver is only dismissed by dragging -- so it

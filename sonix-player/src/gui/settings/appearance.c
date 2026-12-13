@@ -129,7 +129,7 @@ static lv_obj_t *make_accent_circle(lv_obj_t *parent, int index) {
 
 // Paints the clock-position pills the same way: accent on the active one.
 static void refresh_clock_buttons(void) {
-	int active = (int)config_get_int("screen", "clock_pos", TOPBAR_CLOCK_CENTER);
+	int active = (int)config_get_int("screen", "clock_pos", TOPBAR_CLOCK_LEFT);
 	for (int i = 0; i < 4; i++) {
 		if (!btn_clock[i]) {
 			continue;

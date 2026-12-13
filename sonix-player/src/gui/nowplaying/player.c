@@ -1,5 +1,7 @@
 #include "player.h"
 
+#include "src/gui/shell/nowplayingwidget.h"
+
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -3265,6 +3267,7 @@ static void reload_cover(const char *filepath) {
 	if (layout_studio_now && studio_bg) {
 		lv_image_set_src(studio_bg, NULL); // Studio's points at the backdrop freed below
 	}
+	nowplayingwidget_cover_detach(); // the home screen's card draws from it too
 	cover_free(&current_cover);
 	cover_free(&current_backdrop);
 	bar_over_player_update();
@@ -4944,6 +4947,12 @@ static void sheet_drag_cb(lv_event_t *e) {
 			return; // dragging the wrong way for the current state
 		}
 
+		// A surface that pages sideways (the home screen) keeps the leftward
+		// drag for its own pages; the player comes in once it is on the last one.
+		if (opening && lv_obj_get_scroll_right(lv_event_get_current_target_obj(e)) > 0) {
+			return;
+		}
+
 		lv_indev_get_point(indev, &drag_start_point);
 		drag_origin_x = opening ? sheet_width : 0;
 		dragging = true;
@@ -5637,6 +5646,8 @@ void player_init(gui_config_t *cfg) {
 	studio_cover = lv_image_create(studio_box);
 	lv_obj_set_ignore_layout(studio_cover, true);
 	lv_image_set_inner_align(studio_cover, LV_IMAGE_ALIGN_STRETCH);
+	lv_obj_set_style_radius(studio_cover, 28, 0); // rounded sleeve, as on a phone
+	lv_obj_set_style_clip_corner(studio_cover, true, 0);
 	lv_obj_set_clickable(studio_cover, false);
 
 	// What stands in the sleeve's place when the track has no artwork: the same
@@ -5646,7 +5657,7 @@ void player_init(gui_config_t *cfg) {
 	lv_obj_set_ignore_layout(studio_empty, true);
 	lv_obj_add_style(studio_empty, &theme_style_panel, 0);
 	lv_obj_set_style_border_width(studio_empty, 0, 0);
-	lv_obj_set_style_radius(studio_empty, 8, 0);
+	lv_obj_set_style_radius(studio_empty, 28, 0);
 	lv_obj_set_scrollable(studio_empty, false);
 	lv_obj_set_clickable(studio_empty, false);
 	lv_obj_set_hidden(studio_empty, true);
@@ -5695,7 +5706,7 @@ void player_init(gui_config_t *cfg) {
 
 	// Whichever arrangement was left selected, now that every widget it moves
 	// exists.
-	int saved = (int)config_get_int("screen", "player_layout_alt", 0);
+	int saved = (int)config_get_int("screen", "player_layout_alt", (int)PLAYER_LAYOUT_STUDIO);
 	layout_choice = (saved == (int)PLAYER_LAYOUT_ALTERNATIVE)	? PLAYER_LAYOUT_ALTERNATIVE
 					: (saved == (int)PLAYER_LAYOUT_STUDIO)		? PLAYER_LAYOUT_STUDIO
 																: PLAYER_LAYOUT_STANDARD;

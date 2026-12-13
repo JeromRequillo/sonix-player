@@ -44,6 +44,14 @@
 static const char *const FONT_DEFAULT_FILES[] = FACE_FILES("default");
 static const char *const FONT_BOLD_FILES[] = FACE_FILES("bold");
 
+// Inter (SIL Open Font License), in front of everything: Latin, Greek and
+// Cyrillic text is drawn from it, the way a phone draws its own. It has no
+// letters for the other scripts, so those fall through to the faces behind it.
+// Optional: without these files the interface looks as it always has. The bold
+// slot holds Inter SemiBold.
+static const char *const FONT_LATIN_FILES[] = FACE_FILES("latin");
+static const char *const FONT_LATIN_BOLD_FILES[] = FACE_FILES("latin-bold");
+
 // The scripts MiSans has no letters for, one face each, chained behind the
 // main face so they only answer for what it lacks. The bold file is optional:
 // the regular one stands in at the bold sizes when it is not there.
@@ -169,6 +177,8 @@ static bool set_built[2];
 
 static const char *regular_file;
 static const char *bold_file;
+static const char *latin_file;
+static const char *latin_bold_file;
 
 static lv_font_t *open_face(const char *path, int size) {
 	if (access(path, R_OK) != 0) {
@@ -300,6 +310,19 @@ static lv_font_t *open_chain(const ui_font_t *ui, int size) {
 			tail->fallback = again;
 		}
 	}
+
+	// Inter in front of the whole chain, when the firmware has it.
+	lv_font_t *latin = NULL;
+	if (ui->bold && latin_bold_file) {
+		latin = open_face(latin_bold_file, size);
+	}
+	if (!latin && latin_file) {
+		latin = open_face(latin_file, size);
+	}
+	if (latin) {
+		latin->fallback = head;
+		return latin;
+	}
 	return head;
 }
 
@@ -329,6 +352,8 @@ static bool build_set(bool large) {
 bool fonts_init(void) {
 	regular_file = first_present(FONT_DEFAULT_FILES);
 	bold_file = first_present(FONT_BOLD_FILES);
+	latin_file = first_present(FONT_LATIN_FILES);
+	latin_bold_file = first_present(FONT_LATIN_BOLD_FILES);
 	for (size_t i = 0; i < SCRIPT_COUNT; i++) {
 		scripts[i].regular = first_present(scripts[i].regular_files);
 		scripts[i].bold = first_present(scripts[i].bold_files);

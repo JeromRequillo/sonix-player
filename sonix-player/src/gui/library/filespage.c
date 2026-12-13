@@ -748,7 +748,19 @@ static void pick_rebuild(void) {
 		lv_obj_set_size(row, lv_pct(100), ROW_HEIGHT);
 		lv_obj_add_style(row, &theme_style_card, 0);
 		lv_obj_add_style(row, &theme_style_card_pressed, LV_STATE_PRESSED);
-		lv_obj_set_style_radius(row, 12, 0);
+		lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+		lv_obj_set_style_bg_opa(row, LV_OPA_COVER, LV_STATE_PRESSED);
+		lv_obj_set_style_radius(row, 0, 0);
+		{
+			// A flat list, as on a phone: a hairline under each row, no card.
+			lv_obj_t *hairline = lv_obj_create(row);
+			lv_obj_remove_style_all(hairline);
+			lv_obj_add_flag(hairline, LV_OBJ_FLAG_FLOATING);
+			lv_obj_remove_flag(hairline, LV_OBJ_FLAG_CLICKABLE);
+			lv_obj_set_size(hairline, lv_pct(100), 1);
+			lv_obj_add_style(hairline, &theme_style_hairline, 0);
+			lv_obj_align(hairline, LV_ALIGN_BOTTOM_LEFT, 18, 0);
+		}
 		lv_obj_set_style_border_width(row, 0, 0);
 		lv_obj_set_style_shadow_width(row, 0, 0);
 		lv_obj_set_style_pad_hor(row, 16, 0);
@@ -998,7 +1010,19 @@ static void build_row(int index) {
 	lv_obj_set_size(row, lv_pct(100), ROW_HEIGHT);
 	lv_obj_add_style(row, &theme_style_card, 0);
 	lv_obj_add_style(row, &theme_style_card_pressed, LV_STATE_PRESSED);
-	lv_obj_set_style_radius(row, 12, 0);
+	lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+	lv_obj_set_style_bg_opa(row, LV_OPA_COVER, LV_STATE_PRESSED);
+	lv_obj_set_style_radius(row, 0, 0);
+	{
+		// A flat list, as on a phone: a hairline under each row, no card.
+		lv_obj_t *hairline = lv_obj_create(row);
+		lv_obj_remove_style_all(hairline);
+		lv_obj_add_flag(hairline, LV_OBJ_FLAG_FLOATING);
+		lv_obj_remove_flag(hairline, LV_OBJ_FLAG_CLICKABLE);
+		lv_obj_set_size(hairline, lv_pct(100), 1);
+		lv_obj_add_style(hairline, &theme_style_hairline, 0);
+		lv_obj_align(hairline, LV_ALIGN_BOTTOM_LEFT, 18, 0);
+	}
 	lv_obj_set_style_border_width(row, 0, 0);
 	lv_obj_set_style_shadow_width(row, 0, 0);
 	lv_obj_set_style_pad_hor(row, 16, 0);
@@ -1211,7 +1235,7 @@ void filespage_init(gui_config_t *cfg) {
 	lv_obj_set_style_radius(file_list, 0, 0);
 	lv_obj_set_style_pad_hor(file_list, cfg->padding, 0);
 	lv_obj_set_style_pad_ver(file_list, 0, 0);
-	lv_obj_set_style_pad_gap(file_list, 8, 0);
+	lv_obj_set_style_pad_gap(file_list, 0, 0);
 	lv_obj_set_scroll_dir(file_list, LV_DIR_VER);
 	lv_obj_set_flex_flow(file_list, LV_FLEX_FLOW_COLUMN);
 	// Set here and not in the row builder: an empty folder creates no rows, and

@@ -54,10 +54,10 @@
 
 // Row geometry. The pitch is what the windowing maths is built on, so it has
 // to be exact: the row height plus the gap underneath it.
-#define ROW_HEIGHT 100
-#define LIST_ROW_GAP 8
+#define ROW_HEIGHT 88
+#define LIST_ROW_GAP 0
 #define ROW_PITCH (ROW_HEIGHT + LIST_ROW_GAP)
-#define LIST_ROW_RADIUS 12 // Adwaita boxed-list corner radius
+#define LIST_ROW_RADIUS 0 // a flat list, as on a phone
 #define LIST_ROW_PAD 14
 
 // The now-playing mark, the same one the library lists carry: a rounded
@@ -1525,6 +1525,16 @@ static void build_rows(int width) {
 		lv_obj_add_style(row->button, &theme_style_card, 0);
 		lv_obj_add_style(row->button, &style_list_btn, 0);
 		lv_obj_add_style(row->button, &theme_style_card_pressed, LV_STATE_PRESSED);
+		// No card behind a row: a hairline under it, and a tint while pressed.
+		lv_obj_set_style_bg_opa(row->button, LV_OPA_TRANSP, 0);
+		lv_obj_set_style_bg_opa(row->button, LV_OPA_COVER, LV_STATE_PRESSED);
+		lv_obj_t *hairline = lv_obj_create(row->button);
+		lv_obj_remove_style_all(hairline);
+		lv_obj_add_flag(hairline, LV_OBJ_FLAG_FLOATING);
+		lv_obj_remove_flag(hairline, LV_OBJ_FLAG_CLICKABLE);
+		lv_obj_set_size(hairline, lv_pct(100), 1);
+		lv_obj_add_style(hairline, &theme_style_hairline, 0);
+		lv_obj_align(hairline, LV_ALIGN_BOTTOM_LEFT, 18, 0);
 		lv_obj_set_hidden(row->button, true);
 		lv_obj_set_event_bubble(row->button, true); // so a swipe can start on a row
 		lv_obj_add_event_cb(row->button, entry_clicked_cb, LV_EVENT_CLICKED, NULL);
