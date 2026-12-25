@@ -5,6 +5,47 @@
 > 
 > Huge thanks for Jepl4r/M4ttia for being the one to start this project!
 
+## iOS-style skin
+
+A reskin of Sonix Player for the HiBy R1: a phone-style home screen, a lock screen that shows what is playing, a
+handful of small apps, and the same audio engine underneath. Nothing about how the player plays music has changed.
+
+
+
+**What you get**
+- Home screen: dock, two pages, drag-to-rearrange, a switchable widget (Now Playing / Clock / Notes), search, wallpapers
+  (six built in, or your own picture).
+- Lock screen with the playing track and its keys.
+- Large titles, rounded grouped lists, light and dark, the Inter font.
+- Apps: Notes, Calculator, Calendar, Photos, 2048, Snake.
+
+Full list and credits: [SKIN.md](SKIN.md).
+
+### Install without compiling
+
+You need a HiBy R1 and the stock firmware file from HiBy, saved as `r1_original.upt`.
+
+1. Download `sonix_player` and `sonix_launch` from the latest [release](../../releases).
+2. Put them, and `r1_original.upt`, in the `sonix-packer/` folder of this repository.
+3. Run `./sonix_firmware_packer.sh` in that folder (it needs `squashfs-tools` and a few other common tools; it says
+   what is missing).
+4. Copy the `r1.upt` it makes to the root of a FAT32 microSD card, charge the player above 30%, and update from the card.
+
+To go back, flash the stock `r1_original.upt` the same way.
+
+To try the player without flashing anything, copy only `sonix_player` to the card and use *Developer options > Run dev
+build from microSD*. The fonts, wallpapers and boot files live in the firmware, so this shows the interface with
+fallbacks for those.
+
+### Build it yourself
+
+As described below in the original instructions (`make target`, then the packer).
+
+> **Firmware images are not published here.** `r1.upt` contains HiBy's own firmware, so only the source and the two
+> program files are shared. Use your own copy of the stock firmware.
+
+---
+
 > [!Note]
 > This branch adds an iOS-style skin and a few small apps. See [SKIN.md](SKIN.md).
 
